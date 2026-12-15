@@ -1,5 +1,5 @@
 import { TestBed } from '@angular/core/testing';
-import { Conflict, DataStore, GitHubStore, takeKeyFromUrl, readKey } from './data-store';
+import { Conflict, DataStore, GitHubStore, cleanKey, takeKeyFromUrl, readKey } from './data-store';
 import { RaceApi } from './race-api';
 import { Database, SEED } from './seed-data';
 
@@ -87,6 +87,35 @@ describe('join link', () => {
     takeKeyFromUrl();
     expect(readKey()).toBe('abc123');
     expect(location.hash).toBe('');
+    localStorage.clear();
+  });
+});
+
+describe('cleanKey', () => {
+  const key = 'github_pat_11ABCDEF0_xyzXYZ123';
+  it('finds the key in a pasted link, with chat junk around it', () => {
+    expect(cleanKey(key)).toBe(key);
+    expect(cleanKey(`  ${key}. `)).toBe(key);
+    expect(cleanKey(`https://alo-technology-group.github.io/check-in-race/#key=${key}`)).toBe(key);
+    expect(cleanKey(`<https://x.io/#key=${key}>`)).toBe(key);
+  });
+});
+
+describe('a key GitHub rejects', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('is forgotten so the key box comes back, with the reason', async () => {
+    localStorage.clear();
+    localStorage.setItem('check-in-race.key', 'github_pat_bad');
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => new Response('{}', { status: 401 })),
+    );
+    const store = TestBed.inject((await import('./race-store')).RaceStore);
+    await store.refresh();
+    expect(store.shared()).toBe(false);
+    expect(store.keyError()).toContain('doesn’t accept this key');
+    expect(localStorage.getItem('check-in-race.key')).toBeNull();
     localStorage.clear();
   });
 });

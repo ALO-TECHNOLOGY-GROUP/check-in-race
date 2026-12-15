@@ -1,5 +1,5 @@
 import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
-import { RaceStore, messageOf } from '../core/race-store';
+import { RaceStore } from '../core/race-store';
 
 /** Shown on a device that isn't connected to the shared scoreboard yet. */
 @Component({
@@ -25,8 +25,8 @@ import { RaceStore, messageOf } from '../core/race-store';
           aria-label="Scoreboard key"
         />
         <button type="submit" class="btn py-1.5" [disabled]="busy()">Connect</button>
-        @if (error()) {
-          <span class="w-full text-rose-200" role="alert">{{ error() }}</span>
+        @if (store.keyError(); as problem) {
+          <span class="w-full text-rose-200" role="alert">{{ problem }}</span>
         }
       </form>
     }
@@ -35,21 +35,12 @@ import { RaceStore, messageOf } from '../core/race-store';
 export class ConnectBanner {
   protected readonly store = inject(RaceStore);
   protected readonly busy = signal(false);
-  protected readonly error = signal<string | null>(null);
 
   protected async connect(raw: string): Promise<void> {
-    const key = raw.trim();
-    if (!key) return;
+    if (!raw.trim()) return;
     this.busy.set(true);
-    this.error.set(null);
     try {
-      await this.store.connect(key);
-      if (this.store.loadError()) {
-        this.error.set(this.store.loadError());
-        await this.store.connect(null);
-      }
-    } catch (err) {
-      this.error.set(messageOf(err));
+      await this.store.connect(raw);
     } finally {
       this.busy.set(false);
     }

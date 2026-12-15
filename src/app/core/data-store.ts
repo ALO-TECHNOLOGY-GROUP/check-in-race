@@ -30,9 +30,26 @@ export function readKey(): string | null {
   }
 }
 
+/**
+ * The key inside whatever was pasted: the key itself, or a whole join link, with any spaces,
+ * quotes or trailing dots a chat app added.
+ */
+export function cleanKey(raw: string): string {
+  let text = raw.trim();
+  const fromLink = /key=([^&\s]+)/.exec(text);
+  if (fromLink) text = fromLink[1];
+  try {
+    text = decodeURIComponent(text);
+  } catch {
+    /* not encoded */
+  }
+  const token = /(github_pat_[A-Za-z0-9_]+|gh[pousr]_[A-Za-z0-9]+)/.exec(text);
+  return token ? token[1] : text.replace(/^["'<\s]+|["'>.,;\s]+$/g, '');
+}
+
 export function writeKey(key: string | null): void {
   try {
-    if (key) localStorage.setItem(KEY_STORAGE, key.trim());
+    if (key && cleanKey(key)) localStorage.setItem(KEY_STORAGE, cleanKey(key));
     else localStorage.removeItem(KEY_STORAGE);
   } catch {
     /* storage unavailable */
@@ -43,7 +60,7 @@ export function writeKey(key: string | null): void {
 export function takeKeyFromUrl(): string | null {
   const match = /(?:^#|&)key=([^&]+)/.exec(location.hash);
   if (!match) return null;
-  const key = decodeURIComponent(match[1]);
+  const key = cleanKey(match[1]);
   writeKey(key);
   history.replaceState(null, '', location.pathname + location.search);
   return key;
@@ -114,7 +131,12 @@ export class GitHubStore implements DataStore {
     if (res.status === 304 && this.cache) {
       return { db: normalize(JSON.parse(this.cache.db)), version: this.cache.sha };
     }
-    if (res.status === 404) return { db: structuredClone(SEED), version: null };
+    if (res.status === 404) {
+      throw new ApiError(
+        404,
+        'This key can’t open the scoreboard file. Make a key with access to check-in-race-data and Contents: Read and write.',
+      );
+    }
     await this.check(res);
     const body = (await res.json()) as { content: string; sha: string };
     const text = fromBase64(body.content);
@@ -161,7 +183,7 @@ export class GitHubStore implements DataStore {
     if (res.status === 401) {
       throw new ApiError(
         401,
-        'The scoreboard key on this device is wrong or expired. Open the join link again.',
+        'GitHub doesn’t accept this key: it is mistyped, cut off, deleted or expired. Paste the key again, or make a new one.',
       );
     }
     if (res.status === 403 || res.status === 429) {

@@ -2,7 +2,14 @@ import { DestroyRef, Injectable, computed, inject, signal } from '@angular/core'
 import { NavigationEnd, Router } from '@angular/router';
 import { filter, take } from 'rxjs';
 import { ClockService } from './clock.service';
-import { ArchivedRace, CheckInReceipt, Employee, RaceSettings, RaceSnapshot } from './models';
+import {
+  ApiError,
+  ArchivedRace,
+  CheckInReceipt,
+  Employee,
+  RaceSettings,
+  RaceSnapshot,
+} from './models';
 import { DB_KEY, KEY_STORAGE, takeKeyFromUrl, writeKey } from './data-store';
 import { EmployeeChanges, RaceApi } from './race-api';
 import { DEFAULT_SETTINGS, monthKey } from './scoring';
@@ -27,6 +34,8 @@ export class RaceStore {
   readonly loadError = signal<string | null>(null);
   /** Whether this device reads and writes the shared scoreboard, or only its own copy. */
   readonly shared = signal(this.api.store.shared);
+  /** Why the last key was turned away, shown next to the key box. */
+  readonly keyError = signal<string | null>(null);
 
   readonly loaded = computed(() => this.snapshot() !== null);
   readonly racers = computed(() => this.employees().filter((e) => e.active));
@@ -96,7 +105,7 @@ export class RaceStore {
       this.snapshot.set(snapshot);
       this.loadError.set(null);
     } catch (err) {
-      this.loadError.set(messageOf(err));
+      await this.fail(err);
     }
   }
 
@@ -104,7 +113,7 @@ export class RaceStore {
     try {
       this.employees.set(await this.api.employees());
     } catch (err) {
-      this.loadError.set(messageOf(err));
+      await this.fail(err);
     }
   }
 
@@ -112,7 +121,7 @@ export class RaceStore {
     try {
       this.archive.set(await this.api.archives());
     } catch (err) {
-      this.loadError.set(messageOf(err));
+      await this.fail(err);
     }
   }
 
@@ -127,8 +136,19 @@ export class RaceStore {
   /** Connects this device to the shared scoreboard with a key, or disconnects it with null. */
   async connect(key: string | null): Promise<void> {
     writeKey(key);
+    if (key) this.keyError.set(null);
     this.useStore();
     await Promise.all([this.refresh(), this.refreshEmployees(), this.loadArchive()]);
+  }
+
+  /** A key GitHub turns away is forgotten, so the key box comes back; other problems just show. */
+  private async fail(err: unknown): Promise<void> {
+    if (this.shared() && err instanceof ApiError && (err.status === 401 || err.status === 404)) {
+      this.keyError.set(err.message);
+      await this.connect(null);
+      return;
+    }
+    this.loadError.set(messageOf(err));
   }
 
   private useStore(): void {
