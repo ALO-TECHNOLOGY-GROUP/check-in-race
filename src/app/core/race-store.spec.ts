@@ -1,4 +1,5 @@
 import { TestBed } from '@angular/core/testing';
+import { LocalStore } from './data-store';
 import { DB_KEY, RaceApi } from './race-api';
 import { RaceStore } from './race-store';
 import { SEED } from './seed-data';
@@ -15,7 +16,9 @@ describe('RaceStore (local JSON data)', () => {
     localStorage.clear();
     now = new Date('2027-01-04T01:32:00Z');
     TestBed.configureTestingModule({});
-    TestBed.inject(RaceApi).now = () => now;
+    const api = TestBed.inject(RaceApi);
+    api.store = new LocalStore();
+    api.now = () => now;
     store = TestBed.inject(RaceStore);
     await settle();
   });

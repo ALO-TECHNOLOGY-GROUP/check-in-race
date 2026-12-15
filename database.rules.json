@@ -1,0 +1,8 @@
+{
+  "rules": {
+    "race": {
+      ".read": true,
+      ".write": true
+    }
+  }
+}

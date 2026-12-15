@@ -10,7 +10,7 @@ import {
   Standing,
 } from './models';
 import { maxPossiblePoints, pointsAtMinutes } from './scoring';
-import { Conflict, DataStore, GitHubStore, LocalStore, readKey } from './data-store';
+import { Conflict, DataStore, FirebaseStore } from './data-store';
 import { Database, OFFICE_TIMEZONE, StoredCheckIn, StoredEmployee } from './seed-data';
 
 export { DB_KEY } from './data-store';
@@ -22,8 +22,7 @@ export interface EmployeeChanges {
 }
 
 /**
- * The race's data: one JSON object, shared through a file on GitHub when this device has the
- * key, otherwise kept in this browser. It scores check-ins by the office clock, ranks racers,
+ * The race's data: one JSON object, shared by every device through Firebase. It scores check-ins by the office clock, ranks racers,
  * and archives finished months. There are no accounts: anyone can do anything. Calls resolve or
  * reject with `ApiError`.
  */
@@ -31,12 +30,8 @@ export interface EmployeeChanges {
 export class RaceApi {
   /** Overridable in tests. */
   now: () => Date = () => new Date();
-  store: DataStore = RaceApi.defaultStore();
-
-  static defaultStore(): DataStore {
-    const key = readKey();
-    return key ? new GitHubStore(key) : new LocalStore();
-  }
+  /** Where the data lives: the shared Firebase object. Tests swap in a `LocalStore`. */
+  store: DataStore = new FirebaseStore();
 
   race(): Promise<RaceSnapshot> {
     return this.run((db) => {

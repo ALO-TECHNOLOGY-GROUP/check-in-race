@@ -1,21 +1,11 @@
 import { DestroyRef, Injectable, computed, inject, signal } from '@angular/core';
-import { NavigationEnd, Router } from '@angular/router';
-import { filter, take } from 'rxjs';
 import { ClockService } from './clock.service';
-import {
-  ApiError,
-  ArchivedRace,
-  CheckInReceipt,
-  Employee,
-  RaceSettings,
-  RaceSnapshot,
-} from './models';
-import { DB_KEY, KEY_STORAGE, takeKeyFromUrl, writeKey } from './data-store';
+import { ArchivedRace, CheckInReceipt, Employee, RaceSettings, RaceSnapshot } from './models';
 import { EmployeeChanges, RaceApi } from './race-api';
 import { DEFAULT_SETTINGS, monthKey } from './scoring';
 
 /** How often to look for other people's check-ins. */
-const POLL_MS = 20_000;
+const POLL_MS = 60_000;
 
 /**
  * The race, as the local data layer (`RaceApi`) reports it. That layer decides the points and
@@ -25,17 +15,12 @@ const POLL_MS = 20_000;
 export class RaceStore {
   private readonly api = inject(RaceApi);
   private readonly clock = inject(ClockService);
-  private readonly router = inject(Router);
 
   private readonly snapshot = signal<RaceSnapshot | null>(null);
 
   readonly employees = signal<Employee[]>([]);
   readonly archive = signal<ArchivedRace[]>([]);
   readonly loadError = signal<string | null>(null);
-  /** Whether this device reads and writes the shared scoreboard, or only its own copy. */
-  readonly shared = signal(this.api.store.shared);
-  /** Why the last key was turned away, shown next to the key box. */
-  readonly keyError = signal<string | null>(null);
 
   readonly loaded = computed(() => this.snapshot() !== null);
   readonly racers = computed(() => this.employees().filter((e) => e.active));
@@ -58,6 +43,13 @@ export class RaceStore {
     void this.refresh();
     void this.refreshEmployees();
 
+    // Someone else changed the shared object: show it right away.
+    const stopWatching = this.api.store.watch?.(() => {
+      void this.refresh();
+      void this.refreshEmployees();
+      void this.loadArchive();
+    });
+    // A slow safety net in case the live connection drops.
     const poll = setInterval(() => {
       if (document.visibilityState === 'visible') {
         void this.refresh();
@@ -67,34 +59,11 @@ export class RaceStore {
     const onVisible = () => {
       if (document.visibilityState === 'visible') void this.refresh();
     };
-    // Another tab of this browser changed the data: show it here too.
-    const onStorage = (e: StorageEvent) => {
-      if (e.key !== DB_KEY && e.key !== KEY_STORAGE) return;
-      if (e.key === KEY_STORAGE) this.useStore();
-      void this.refresh();
-      void this.refreshEmployees();
-    };
-    // A join link opened in a tab that already has the app.
-    const onHash = () => {
-      const key = takeKeyFromUrl();
-      if (!key) return;
-      // The router then finishes its own navigation to the old address; drop the key after it.
-      this.router.events
-        .pipe(
-          filter((e) => e instanceof NavigationEnd),
-          take(1),
-        )
-        .subscribe(() => history.replaceState(null, '', location.pathname + location.search));
-      void this.connect(key);
-    };
-    window.addEventListener('hashchange', onHash);
     document.addEventListener('visibilitychange', onVisible);
-    window.addEventListener('storage', onStorage);
     inject(DestroyRef).onDestroy(() => {
+      stopWatching?.();
       clearInterval(poll);
       document.removeEventListener('visibilitychange', onVisible);
-      window.removeEventListener('storage', onStorage);
-      window.removeEventListener('hashchange', onHash);
     });
   }
 
@@ -131,29 +100,8 @@ export class RaceStore {
     return row?.todayAt ? { at: row.todayAt, points: row.todayPoints ?? 0 } : undefined;
   }
 
-  // ---- Sharing ------------------------------------------------------------------------------
-
-  /** Connects this device to the shared scoreboard with a key, or disconnects it with null. */
-  async connect(key: string | null): Promise<void> {
-    writeKey(key);
-    if (key) this.keyError.set(null);
-    this.useStore();
-    await Promise.all([this.refresh(), this.refreshEmployees(), this.loadArchive()]);
-  }
-
-  /** A key GitHub turns away is forgotten, so the key box comes back; other problems just show. */
   private async fail(err: unknown): Promise<void> {
-    if (this.shared() && err instanceof ApiError && (err.status === 401 || err.status === 404)) {
-      this.keyError.set(err.message);
-      await this.connect(null);
-      return;
-    }
     this.loadError.set(messageOf(err));
-  }
-
-  private useStore(): void {
-    this.api.store = RaceApi.defaultStore();
-    this.shared.set(this.api.store.shared);
   }
 
   // ---- Racing -------------------------------------------------------------------------------

@@ -1,74 +1,31 @@
 import { ApiError } from './models';
-import { Database, SEED } from './seed-data';
+import { Database, SEED, StoredArchive, StoredCheckIn, StoredEmployee } from './seed-data';
 
-/** The shared data file: one JSON object in a private GitHub repo. */
-export const DATA_REPO = 'ALO-TECHNOLOGY-GROUP/check-in-race-data';
-export const DATA_PATH = 'data.json';
+/** The shared object: everything lives at `/race` in this Firebase Realtime Database. */
+export const FIREBASE_URL =
+  'https://check-in-race-alo-default-rtdb.asia-southeast1.firebasedatabase.app';
+const RACE_URL = `${FIREBASE_URL}/race.json`;
 
-/** This device's GitHub key for the data repo, set once from a join link (`#key=…`). */
-export const KEY_STORAGE = 'check-in-race.key';
 export const DB_KEY = 'check-in-race.db';
 /** Where the data lived before the app was renamed; read once, then moved. */
 const OLD_DB_KEY = 'department-os.db';
 
-/** Somewhere the whole database is kept. `version` guards against overwriting someone else. */
+/** Somewhere the whole database is kept. */
 export interface DataStore {
   readonly shared: boolean;
   load(): Promise<{ db: Database; version: string | null }>;
-  /** Saves `db` if the data is still at `version`; otherwise rejects with `Conflict`. */
+  /** Saves `db`. `version` is what `load` returned, so only the changes are sent. */
   save(db: Database, version: string | null): Promise<string | null>;
+  /** Calls `changed` whenever someone else changes the data. Returns a stop function. */
+  watch?(changed: () => void): () => void;
 }
 
 /** Someone else saved first: load again and redo the change. */
 export class Conflict extends Error {}
 
-export function readKey(): string | null {
-  try {
-    return localStorage.getItem(KEY_STORAGE);
-  } catch {
-    return null;
-  }
-}
-
-/**
- * The key inside whatever was pasted: the key itself, or a whole join link, with any spaces,
- * quotes or trailing dots a chat app added.
- */
-export function cleanKey(raw: string): string {
-  let text = raw.trim();
-  const fromLink = /key=([^&\s]+)/.exec(text);
-  if (fromLink) text = fromLink[1];
-  try {
-    text = decodeURIComponent(text);
-  } catch {
-    /* not encoded */
-  }
-  const token = /(github_pat_[A-Za-z0-9_]+|gh[pousr]_[A-Za-z0-9]+)/.exec(text);
-  return token ? token[1] : text.replace(/^["'<\s]+|["'>.,;\s]+$/g, '');
-}
-
-export function writeKey(key: string | null): void {
-  try {
-    if (key && cleanKey(key)) localStorage.setItem(KEY_STORAGE, cleanKey(key));
-    else localStorage.removeItem(KEY_STORAGE);
-  } catch {
-    /* storage unavailable */
-  }
-}
-
-/** Takes a key from a join link (`…/#key=…`), remembers it, and removes it from the address bar. */
-export function takeKeyFromUrl(): string | null {
-  const match = /(?:^#|&)key=([^&]+)/.exec(location.hash);
-  if (!match) return null;
-  const key = cleanKey(match[1]);
-  writeKey(key);
-  history.replaceState(null, '', location.pathname + location.search);
-  return key;
-}
-
 /** Fills in what older data lacks and drops what the app no longer uses. */
 export function normalize(raw: unknown): Database {
-  const db = raw as Database & { sessions?: unknown };
+  const db = (raw ?? {}) as Database & { sessions?: unknown };
   delete db.sessions;
   db.employees = (db.employees ?? []).map(({ id, name, photoUrl, avatar, active }) => ({
     id,
@@ -79,11 +36,13 @@ export function normalize(raw: unknown): Database {
   }));
   db.checkIns ??= [];
   db.archives ??= [];
+  db.nextEmployeeId ??= Math.max(0, ...db.employees.map((e) => e.id)) + 1;
+  db.version = 1;
   // The rules live in code, so a change there applies to saved data too.
   return { ...db, settings: structuredClone(SEED.settings) };
 }
 
-/** This browser only. Used when the device has no key, and in tests. */
+/** This browser only. Used in tests. */
 export class LocalStore implements DataStore {
   readonly shared = false;
 
@@ -112,98 +71,120 @@ export class LocalStore implements DataStore {
   }
 }
 
-/**
- * The shared file `data.json` in the data repo, read and written with GitHub's contents API.
- * Every save is a commit; the file's `sha` is the version, so two saves can't overwrite each other.
- */
-export class GitHubStore implements DataStore {
-  readonly shared = true;
-  private readonly url = `https://api.github.com/repos/${DATA_REPO}/contents/${DATA_PATH}`;
-  /** The last copy read, reused while GitHub answers "not modified" (which costs no rate limit). */
-  private cache: { etag: string; db: string; sha: string } | null = null;
+// ---- Firebase -------------------------------------------------------------------------------
 
-  constructor(private readonly key: string) {}
+/**
+ * How the object looks in Firebase: lists become maps keyed by something stable, so two people
+ * adding check-ins at the same moment write different keys and never overwrite each other.
+ */
+export interface Remote {
+  nextEmployeeId: number;
+  employees: Record<string, StoredEmployee>;
+  checkIns: Record<string, StoredCheckIn>;
+  archives: Record<string, StoredArchive>;
+}
+
+const checkInKey = (c: StoredCheckIn) => `${c.day}_${c.employeeId}`;
+
+export function toRemote(db: Database): Remote {
+  return {
+    nextEmployeeId: db.nextEmployeeId,
+    employees: Object.fromEntries(db.employees.map((e) => [`e${e.id}`, e])),
+    checkIns: Object.fromEntries(db.checkIns.map((c) => [checkInKey(c), c])),
+    archives: Object.fromEntries(db.archives.map((a) => [a.month, a])),
+  };
+}
+
+export function fromRemote(remote: Partial<Remote> | null): Database {
+  if (!remote) return structuredClone(SEED);
+  return normalize({
+    version: 1,
+    nextEmployeeId: remote.nextEmployeeId,
+    employees: Object.values(remote.employees ?? {}).sort((a, b) => a.id - b.id),
+    checkIns: Object.values(remote.checkIns ?? {}),
+    // Firebase drops empty lists and may hand lists back as maps.
+    archives: Object.values(remote.archives ?? {}).map((a) => ({
+      ...a,
+      standings: Object.values(a.standings ?? {}),
+    })),
+  });
+}
+
+/** The changes from `before` to `after` as Firebase multi-path updates (`null` deletes). */
+export function diff(before: Remote | null, after: Remote): Record<string, unknown> {
+  if (!before) return { ...after };
+  const updates: Record<string, unknown> = {};
+  if (before.nextEmployeeId !== after.nextEmployeeId) {
+    updates['nextEmployeeId'] = after.nextEmployeeId;
+  }
+  for (const list of ['employees', 'checkIns', 'archives'] as const) {
+    const a = before[list] as Record<string, unknown>;
+    const b = after[list] as Record<string, unknown>;
+    for (const key of new Set([...Object.keys(a), ...Object.keys(b)])) {
+      if (JSON.stringify(a[key]) !== JSON.stringify(b[key])) {
+        updates[`${list}/${key}`] = b[key] ?? null;
+      }
+    }
+  }
+  return updates;
+}
+
+/**
+ * The shared object in Firebase, read and written over Firebase's plain web API: no SDK, no
+ * key. Saves send only what changed, and `watch` hears about other people's changes live.
+ */
+export class FirebaseStore implements DataStore {
+  readonly shared = true;
 
   async load() {
-    const headers: Record<string, string> = this.headers();
-    if (this.cache) headers['If-None-Match'] = this.cache.etag;
-    const res = await this.fetch(this.url, { headers, cache: 'no-store' });
-    if (res.status === 304 && this.cache) {
-      return { db: normalize(JSON.parse(this.cache.db)), version: this.cache.sha };
-    }
-    if (res.status === 404) {
-      throw new ApiError(
-        404,
-        'This key can’t open the scoreboard file. Make a key with access to check-in-race-data and Contents: Read and write.',
-      );
-    }
-    await this.check(res);
-    const body = (await res.json()) as { content: string; sha: string };
-    const text = fromBase64(body.content);
-    this.cache = { etag: res.headers.get('ETag') ?? '', db: text, sha: body.sha };
-    return { db: normalize(JSON.parse(text)), version: body.sha };
+    const res = await this.fetch(RACE_URL, { cache: 'no-store' });
+    const remote = (await res.json()) as Partial<Remote> | null;
+    const db = fromRemote(remote);
+    // The version is the object as loaded, so `save` can send just the difference.
+    return { db, version: remote ? JSON.stringify(toRemote(db)) : null };
   }
 
   async save(db: Database, version: string | null) {
-    const text = JSON.stringify(db, null, 2) + '\n';
-    const res = await this.fetch(this.url, {
-      method: 'PUT',
-      headers: { ...this.headers(), 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        message: 'Update race data',
-        content: toBase64(text),
-        ...(version ? { sha: version } : {}),
-      }),
-    });
-    if (res.status === 409 || res.status === 422) throw new Conflict();
-    await this.check(res);
-    const body = (await res.json()) as { content: { sha: string } };
-    this.cache = null;
-    return body.content.sha;
+    const before = version ? (JSON.parse(version) as Remote) : null;
+    const after = toRemote(db);
+    const updates = diff(before, after);
+    if (Object.keys(updates).length > 0) {
+      await this.fetch(RACE_URL, {
+        method: before ? 'PATCH' : 'PUT',
+        body: JSON.stringify(updates),
+      });
+    }
+    return JSON.stringify(after);
   }
 
-  private headers() {
-    return {
-      Accept: 'application/vnd.github+json',
-      Authorization: `Bearer ${this.key}`,
-      'X-GitHub-Api-Version': '2022-11-28',
+  watch(changed: () => void): () => void {
+    if (typeof EventSource === 'undefined') return () => undefined;
+    const source = new EventSource(RACE_URL);
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const onChange = () => {
+      // A save can arrive as several events; refresh once they settle.
+      clearTimeout(timer);
+      timer = setTimeout(changed, 150);
+    };
+    source.addEventListener('put', onChange);
+    source.addEventListener('patch', onChange);
+    return () => {
+      clearTimeout(timer);
+      source.close();
     };
   }
 
   private async fetch(url: string, init: RequestInit): Promise<Response> {
+    let res: Response;
     try {
-      return await fetch(url, init);
+      res = await fetch(url, init);
     } catch {
-      throw new ApiError(0, 'Cannot reach GitHub. Check the internet connection and try again.');
-    }
-  }
-
-  private async check(res: Response): Promise<void> {
-    if (res.ok) return;
-    if (res.status === 401) {
       throw new ApiError(
-        401,
-        'GitHub doesn’t accept this key: it is mistyped, cut off, deleted or expired. Paste the key again, or make a new one.',
+        0,
+        'Cannot reach the scoreboard. Check the internet connection and try again.',
       );
     }
-    if (res.status === 403 || res.status === 429) {
-      throw new ApiError(
-        res.status,
-        'GitHub is busy or the key lacks access. Try again in a minute.',
-      );
-    }
-    throw new ApiError(res.status, `GitHub said ${res.status}. Try again.`);
+    if (!res.ok) throw new ApiError(res.status, `The scoreboard said ${res.status}. Try again.`);
+    return res;
   }
-}
-
-function toBase64(text: string): string {
-  const bytes = new TextEncoder().encode(text);
-  let bin = '';
-  for (const b of bytes) bin += String.fromCharCode(b);
-  return btoa(bin);
-}
-
-function fromBase64(b64: string): string {
-  const bin = atob(b64.replace(/\s/g, ''));
-  return new TextDecoder().decode(Uint8Array.from(bin, (c) => c.charCodeAt(0)));
 }

@@ -1,6 +1,8 @@
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { App } from './app';
+import { LocalStore } from './core/data-store';
+import { RaceApi } from './core/race-api';
 
 describe('App', () => {
   beforeEach(async () => {
@@ -8,6 +10,7 @@ describe('App', () => {
       imports: [App],
       providers: [provideRouter([])],
     }).compileComponents();
+    TestBed.inject(RaceApi).store = new LocalStore();
   });
 
   it('renders the main navigation', async () => {
