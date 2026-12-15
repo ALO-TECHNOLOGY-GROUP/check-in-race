@@ -1,0 +1,3 @@
+Avatar icons from https://game-icons.net, licensed CC BY 3.0 (https://creativecommons.org/licenses/by/3.0/).
+Authors: carl-olsen, caro-asercion, cathelineau, darkzaitzev, delapouite, faithtoken, kier-heyl, lorc, seregacthtuf, skoll
+Changes: background square removed, recoloured.

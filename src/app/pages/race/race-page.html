@@ -1,0 +1,279 @@
+<!-- Hero -->
+<header class="relative overflow-hidden border-b border-white/10 px-5 pt-8 pb-6 sm:px-10">
+  <div
+    class="pointer-events-none absolute inset-0 bg-gradient-to-br from-ink-950 via-ink-900 to-[#1b2535]"
+    aria-hidden="true"
+  ></div>
+  <div
+    class="pointer-events-none absolute -top-24 left-[30%] size-80 rounded-full bg-accent/10 blur-3xl animate-glow"
+    aria-hidden="true"
+  ></div>
+  <app-mountains class="absolute top-6 -right-[6%] h-40 w-[78%] opacity-70 animate-drift" />
+  <svg
+    class="pointer-events-none absolute right-0 bottom-0 h-40 w-[55%] opacity-50"
+    viewBox="0 0 600 160"
+    preserveAspectRatio="none"
+    aria-hidden="true"
+  >
+    <path d="M600 40 C420 60 300 90 120 160 L340 160 C450 110 520 80 600 70Z" fill="#1d2634" />
+    <path
+      d="M600 55 C430 75 320 105 230 160"
+      stroke="#cfd8e6"
+      stroke-width="2"
+      stroke-dasharray="16 14"
+      fill="none"
+      opacity=".6"
+      class="animate-road"
+    />
+  </svg>
+
+  <div class="relative flex flex-wrap items-start justify-between gap-4">
+    <div class="animate-fade-up">
+      <p class="eyebrow">Department check-in race</p>
+      <h1 class="mt-1 text-4xl font-black tracking-wide text-white uppercase sm:text-5xl">
+        {{ start() | date: 'MMMM' }} Race
+      </h1>
+      <p class="eyebrow mt-2">Monthly attendance challenge</p>
+    </div>
+    <a routerLink="/team" class="btn lift bg-ink-950/70 animate-fade-in">
+      <app-icon name="users" class="size-5" />
+      Our Department · {{ store.racers().length }}
+    </a>
+  </div>
+
+  <dl class="relative mt-7 grid gap-3 md:grid-cols-[1fr_1fr_1.6fr] xl:max-w-5xl">
+    <div
+      class="panel lift flex items-center gap-4 bg-ink-950/60 px-5 py-4 animate-fade-up stagger"
+      style="--i: 2"
+    >
+      <app-icon name="calendar" class="size-8 text-accent" />
+      <div>
+        <dt class="eyebrow tracking-[0.2em]">Race period</dt>
+        <dd class="mt-0.5 text-lg font-semibold text-white">
+          {{ start() | date: 'MMM d' }} – {{ end() | date: 'MMM d' }}
+        </dd>
+        <dd class="text-xs text-slate-400">{{ daysLeft() }} race days left · ends 23:59</dd>
+      </div>
+    </div>
+    <div
+      class="panel lift flex items-center gap-4 bg-ink-950/60 px-5 py-4 animate-fade-up stagger"
+      style="--i: 3"
+    >
+      <app-icon name="clock" class="size-8 text-accent" />
+      <div>
+        <dt class="eyebrow tracking-[0.2em]">Check-in time</dt>
+        <dd class="mt-0.5 text-lg font-semibold text-white">{{ deadline() }}</dd>
+      </div>
+    </div>
+    <div
+      class="panel lift flex items-center gap-4 bg-ink-950/60 px-5 py-4 animate-fade-up stagger"
+      style="--i: 4"
+    >
+      <app-icon name="target" class="size-8 text-accent" />
+      <div>
+        <dt class="eyebrow tracking-[0.2em]">Scoring</dt>
+        <dd class="mt-0.5 text-sm text-slate-200">
+          The earlier you check in, the more points you earn.
+        </dd>
+        <dd class="mt-1.5 flex flex-wrap gap-1.5">
+          @for (t of tiers(); track t.time; let first = $first, i = $index) {
+            <span
+              class="rounded bg-white/[0.06] px-1.5 py-0.5 text-[0.7rem] text-slate-300 tabular-nums animate-pop stagger"
+              [style.--i]="i + 6"
+            >
+              {{ first ? 'by ' : '' }}{{ t.time }} <span class="text-accent">+{{ t.points }}</span>
+            </span>
+          }
+        </dd>
+      </div>
+    </div>
+  </dl>
+</header>
+
+<div class="space-y-6 px-5 py-6 sm:px-10">
+  @if (store.loadError(); as problem) {
+    <p
+      class="flex flex-wrap items-center gap-3 rounded-lg border border-amber-400/30 bg-amber-500/10 px-4 py-3 text-sm text-amber-100"
+      role="alert"
+    >
+      {{ problem }}
+      <button type="button" class="btn ml-auto py-1" (click)="store.refresh()">Try again</button>
+    </p>
+  }
+  <!-- Track -->
+  <section
+    aria-labelledby="track-title"
+    class="panel overflow-hidden animate-fade-up stagger"
+    style="--i: 4"
+  >
+    <h2 id="track-title" class="sr-only">Race track</h2>
+
+    @if (!store.loaded()) {
+      <div class="space-y-3 p-6" aria-label="Loading the race">
+        @for (n of [0, 1, 2, 3]; track n) {
+          <div class="h-12 rounded-lg bg-white/[0.04] gleam" [style.opacity]="1 - n * 0.2"></div>
+        }
+        <p class="sr-only">Loading the race…</p>
+      </div>
+    } @else if (lanes().length === 0) {
+      <p class="p-8 text-center text-slate-400">
+        Nobody on the grid yet.
+        <a routerLink="/team" class="text-accent underline">Add your department</a> to start racing.
+      </p>
+    } @else {
+      <div class="overflow-x-auto overflow-y-hidden xl:overflow-x-hidden">
+        <div class="relative min-w-[30rem] sm:min-w-[56rem]">
+          <!-- Column header -->
+          <div
+            class="grid grid-cols-[2rem_6.5rem_1fr] sm:grid-cols-[2.5rem_11rem_6.5rem_1fr] items-end border-b border-white/10 pt-4 pb-3 text-xs font-medium tracking-wider text-slate-400 uppercase"
+            aria-hidden="true"
+          >
+            <span class="pl-3 sm:pl-4">#</span>
+            <span>Employee</span>
+            <span class="hidden sm:block">Points</span>
+            <div class="relative h-14">
+              <span
+                class="absolute bottom-0 left-2 -skew-x-12 bg-slate-200 px-3 py-1 text-sm font-black text-ink-950 italic"
+                ><span class="checker absolute inset-y-0 -left-2 w-2"></span>Start</span
+              >
+              <span
+                class="absolute right-4 bottom-0 -skew-x-12 bg-slate-200 px-3 py-1 text-sm font-black text-ink-950 italic"
+                >Finish<span class="checker absolute inset-y-0 -right-2 w-2"></span
+              ></span>
+            </div>
+          </div>
+
+          <!-- Guide lines over all lanes: today, finish -->
+          <div
+            class="pointer-events-none absolute top-[5.25rem] bottom-0 left-[10rem] right-10 sm:left-[21.5rem]"
+            aria-hidden="true"
+          >
+            <span
+              class="absolute inset-y-0 border-l-2 border-accent/60 shadow-[0_0_12px_1px] shadow-accent/50 animate-glow"
+              [style.left.%]="pacePct()"
+            >
+              <span
+                class="absolute -top-0.5 left-1 rounded-sm bg-accent/15 px-1 text-[0.6rem] font-semibold tracking-wider text-accent uppercase"
+                >Today</span
+              >
+            </span>
+            <span
+              class="checker absolute inset-y-0 left-full w-1.5 origin-left opacity-80 animate-flag"
+            ></span>
+          </div>
+
+          <ol>
+            @for (lane of lanes(); track lane.employee.id) {
+              <li
+                class="grid grid-cols-[2rem_6.5rem_1fr] sm:grid-cols-[2.5rem_11rem_6.5rem_1fr] items-center border-b border-white/[0.06] transition-colors last:border-b-0 hover:bg-white/[0.03] animate-fade-up stagger"
+                [style.--i]="$index"
+              >
+                <span class="pl-3 text-lg font-semibold sm:pl-4 tabular-nums" [class]="lane.tone">{{
+                  lane.rank
+                }}</span>
+                <span class="truncate pr-2 font-semibold text-white">
+                  {{ lane.employee.name }}
+                  <span class="block text-xs font-normal text-slate-400 tabular-nums sm:hidden"
+                    >{{ lane.points | number }} pts</span
+                  >
+                </span>
+                <span
+                  class="mr-3 hidden rounded-md bg-white/[0.07] sm:block px-2 py-1 text-center text-sm text-slate-100"
+                  ><app-count-up [value]="lane.points" [duration]="1400" /> pts</span
+                >
+
+                <div class="relative h-16 border-l-2 border-white/40">
+                  <span class="sr-only">
+                    {{ lane.points | number }} of {{ store.maxPossible() | number }} possible
+                    points, {{ lane.pct | number: '1.0-0' }}% of the track.
+                    @if (lane.todayAt) {
+                      Checked in today at {{ lane.todayAt | date: 'h:mm a' }}.
+                    } @else {
+                      Not checked in today.
+                    }
+                  </span>
+                  <div class="absolute inset-y-0 right-10 left-6" aria-hidden="true">
+                    <!-- light trail -->
+                    <div
+                      class="absolute top-1/2 left-0 h-[3px] -translate-y-1/2 rounded-full bg-gradient-to-r from-lane/0 via-lane/35 to-lane shadow-[0_0_14px_1px] shadow-lane/50 transition-[width] duration-1000 ease-out motion-reduce:transition-none animate-trail-in stagger"
+                      [style.width.%]="lane.pct"
+                      [style.--i]="$index"
+                    >
+                      <span class="gleam absolute inset-0 rounded-full opacity-70"></span>
+                    </div>
+                    <!-- racer -->
+                    <div
+                      class="absolute top-1/2 z-10 -translate-x-1/2 -translate-y-1/2 transition-[left] duration-1000 ease-out motion-reduce:transition-none animate-race-in stagger"
+                      [style.left.%]="lane.pct"
+                      [style.--i]="$index"
+                    >
+                      @if (lane.todayAt) {
+                        <span
+                          class="absolute inset-0 rounded-full bg-lane/40 animate-ping-soft"
+                        ></span>
+                      }
+                      <div class="animate-float" [style.animation-delay.ms]="$index * -400">
+                        <app-avatar
+                          [racer]="lane.employee"
+                          class="size-11 text-base shadow-lg shadow-black/60 transition-transform hover:scale-110"
+                          [class]="lane.rank === 1 ? '!ring-gold' : ''"
+                        />
+                      </div>
+                      @if (lane.rank === 1 && lane.points > 0) {
+                        <app-icon
+                          name="crown"
+                          class="absolute -top-4 left-1/2 size-5 -translate-x-1/2 text-gold drop-shadow-[0_0_6px_rgb(233_196_106/0.8)]"
+                        />
+                      }
+                    </div>
+                    <!-- today's arrival -->
+                    <span
+                      class="absolute top-1/2 z-10 -translate-y-1/2 rounded-md border border-white/10 bg-ink-950/90 px-2 py-0.5 text-xs whitespace-nowrap text-slate-200 tabular-nums transition-[left,right] duration-1000 motion-reduce:transition-none animate-fade-in"
+                      style="animation-delay: 1.2s"
+                      [style.left]="lane.chipOnLeft ? null : 'calc(' + lane.pct + '% + 1.75rem)'"
+                      [style.right]="
+                        lane.chipOnLeft ? 'calc(' + (100 - lane.pct) + '% + 1.75rem)' : null
+                      "
+                    >
+                      @if (lane.todayAt) {
+                        {{ lane.todayAt | date: 'h:mm a' }}
+                        <span class="text-accent">+{{ lane.todayPoints }}</span>
+                      } @else {
+                        <span class="text-slate-500">— not in yet</span>
+                      }
+                    </span>
+                  </div>
+                </div>
+              </li>
+            }
+          </ol>
+        </div>
+      </div>
+      <p class="border-t border-white/10 px-5 py-3 text-xs text-slate-400">
+        The finish line is the end of the month. A racer who checks in on time every race day
+        reaches it with {{ store.maxPossible() | number }} pts. The blue line shows how far that
+        racer would be today.
+      </p>
+    }
+  </section>
+
+  <!-- Bottom: leaderboard + check-in -->
+  <section
+    class="panel grid gap-6 p-5 lg:grid-cols-[1fr_auto] lg:divide-x lg:divide-white/10 animate-fade-up stagger"
+    style="--i: 6"
+  >
+    <div class="min-w-0 lg:pr-6">
+      <h2
+        class="mb-4 flex items-center gap-3 text-sm font-semibold tracking-[0.15em] text-slate-100 uppercase"
+      >
+        <app-icon name="trophy" class="size-5 text-gold animate-float" />
+        Monthly leaderboard ({{ start() | date: 'MMMM' }})
+      </h2>
+      <app-podium [standings]="store.standings()" />
+    </div>
+    <div class="lg:w-[24rem] lg:pl-6">
+      <h2 class="sr-only">Check in</h2>
+      <app-check-in-panel />
+    </div>
+  </section>
+</div>

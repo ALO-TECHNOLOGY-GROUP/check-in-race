@@ -1,0 +1,90 @@
+<a
+  href="#main"
+  class="sr-only z-50 rounded bg-accent px-3 py-2 text-ink-950 focus:not-sr-only focus:fixed focus:top-3 focus:left-3"
+  >Skip to content</a
+>
+
+<div class="min-h-dvh lg:grid lg:grid-cols-[15.5rem_1fr]">
+  <aside
+    class="relative hidden overflow-hidden border-r border-white/10 bg-ink-950 lg:sticky lg:top-0 lg:flex lg:h-dvh lg:flex-col"
+  >
+    <div class="flex items-center gap-3 px-7 pt-9 pb-10">
+      <span class="flex gap-1 animate-fade-in" aria-hidden="true">
+        <span class="h-8 w-2 -skew-x-[25deg] rounded-sm bg-slate-300 animate-pop"></span>
+        <span
+          class="h-8 w-2 -skew-x-[25deg] rounded-sm bg-slate-500 animate-pop stagger"
+          style="--i: 2"
+        ></span>
+        <span
+          class="h-8 w-2 -skew-x-[25deg] rounded-sm bg-accent/70 animate-pop stagger"
+          style="--i: 4"
+        ></span>
+      </span>
+      <div>
+        <p class="font-semibold text-white">Check In Race</p>
+      </div>
+    </div>
+
+    <nav aria-label="Main" class="relative z-10">
+      <ul>
+        @for (item of nav; track item.path; let i = $index) {
+          <li class="animate-fade-up stagger" [style.--i]="i + 2">
+            <a
+              [routerLink]="item.path"
+              routerLinkActive="!border-accent bg-gradient-to-r from-accent/15 to-transparent !text-white font-semibold [&_app-icon]:text-accent"
+              ariaCurrentWhenActive="page"
+              class="group flex items-center gap-4 border-l-2 border-transparent px-8 py-3.5 text-slate-400 transition-all duration-300 hover:bg-white/[0.04] hover:pl-9 hover:text-slate-100"
+            >
+              <app-icon
+                [name]="item.icon"
+                class="size-5 transition-transform duration-300 group-hover:scale-110"
+              />
+              {{ item.label }}
+            </a>
+          </li>
+        }
+      </ul>
+    </nav>
+
+    <p class="relative z-10 mt-auto mb-40 flex items-center gap-2 px-8 text-xs text-slate-400">
+      <span class="relative flex size-2">
+        <span class="absolute inset-0 rounded-full bg-emerald-400 animate-ping-soft"></span>
+        <span class="relative size-2 rounded-full bg-emerald-400"></span>
+      </span>
+      Live race
+    </p>
+    <app-mountains class="absolute bottom-0 left-0 h-56 w-[112%] opacity-80 animate-drift" />
+  </aside>
+
+  <!-- Small screens: compact top bar with scrollable nav. -->
+  <header class="sticky top-0 z-30 border-b border-white/10 bg-ink-950/95 backdrop-blur lg:hidden">
+    <div class="flex items-center gap-2 px-4 pt-3">
+      <span class="flex gap-0.5" aria-hidden="true">
+        <span class="h-5 w-1.5 -skew-x-[25deg] bg-slate-300"></span>
+        <span class="h-5 w-1.5 -skew-x-[25deg] bg-slate-500"></span>
+      </span>
+      <span class="font-semibold text-white">Check In Race</span>
+    </div>
+    <nav aria-label="Main" class="overflow-x-auto">
+      <ul class="flex gap-1 px-2 py-2">
+        @for (item of nav; track item.path) {
+          <li>
+            <a
+              [routerLink]="item.path"
+              routerLinkActive="bg-white/10 !text-white"
+              ariaCurrentWhenActive="page"
+              class="flex items-center gap-2 rounded-md px-3 py-2 text-sm whitespace-nowrap text-slate-400"
+            >
+              <app-icon [name]="item.icon" class="size-4" />
+              {{ item.label }}
+            </a>
+          </li>
+        }
+      </ul>
+    </nav>
+  </header>
+
+  <main id="main" tabindex="-1" class="min-w-0 focus:outline-none">
+    <router-outlet />
+  </main>
+</div>
