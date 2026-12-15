@@ -1,6 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { DB_KEY, RaceApi } from './race-api';
 import { RaceStore } from './race-store';
+import { SEED } from './seed-data';
 
 // Asia/Vientiane is UTC+7: 01:32Z is 8:32 in the office, on Monday 4 January 2027.
 let now = new Date('2027-01-04T01:32:00Z');
@@ -78,7 +79,7 @@ describe('RaceStore (local JSON data)', () => {
   });
 
   it('moves data saved under the old app name', async () => {
-    const old = JSON.parse(localStorage.getItem(DB_KEY)!);
+    const old = structuredClone(SEED) as any;
     old.employees[0] = { ...old.employees[0], name: 'Maxi', pin: '1234', isAdmin: true };
     old.sessions = { abc: 1 };
     localStorage.removeItem(DB_KEY);

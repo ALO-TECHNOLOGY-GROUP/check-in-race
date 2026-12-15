@@ -1,5 +1,6 @@
 import { ChangeDetectionStrategy, Component } from '@angular/core';
 import { RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
+import { ConnectBanner } from './shared/connect-banner';
 import { Icon, IconName } from './shared/icon';
 import { Mountains } from './shared/mountains';
 
@@ -12,7 +13,7 @@ interface NavItem {
 @Component({
   selector: 'app-root',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterOutlet, RouterLink, RouterLinkActive, Icon, Mountains],
+  imports: [RouterOutlet, RouterLink, RouterLinkActive, ConnectBanner, Icon, Mountains],
   templateUrl: './app.html',
 })
 export class App {

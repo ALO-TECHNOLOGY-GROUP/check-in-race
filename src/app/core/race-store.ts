@@ -1,10 +1,12 @@
 import { DestroyRef, Injectable, computed, inject, signal } from '@angular/core';
 import { ClockService } from './clock.service';
 import { ArchivedRace, CheckInReceipt, Employee, RaceSettings, RaceSnapshot } from './models';
-import { DB_KEY, EmployeeChanges, RaceApi } from './race-api';
+import { DB_KEY, KEY_STORAGE, writeKey } from './data-store';
+import { EmployeeChanges, RaceApi } from './race-api';
 import { DEFAULT_SETTINGS, monthKey } from './scoring';
 
-const POLL_MS = 30_000;
+/** How often to look for other people's check-ins. */
+const POLL_MS = 20_000;
 
 /**
  * The race, as the local data layer (`RaceApi`) reports it. That layer decides the points and
@@ -20,6 +22,8 @@ export class RaceStore {
   readonly employees = signal<Employee[]>([]);
   readonly archive = signal<ArchivedRace[]>([]);
   readonly loadError = signal<string | null>(null);
+  /** Whether this device reads and writes the shared scoreboard, or only its own copy. */
+  readonly shared = signal(this.api.store.shared);
 
   readonly loaded = computed(() => this.snapshot() !== null);
   readonly racers = computed(() => this.employees().filter((e) => e.active));
@@ -43,14 +47,18 @@ export class RaceStore {
     void this.refreshEmployees();
 
     const poll = setInterval(() => {
-      if (document.visibilityState === 'visible') void this.refresh();
+      if (document.visibilityState === 'visible') {
+        void this.refresh();
+        void this.refreshEmployees();
+      }
     }, POLL_MS);
     const onVisible = () => {
       if (document.visibilityState === 'visible') void this.refresh();
     };
     // Another tab of this browser changed the data: show it here too.
     const onStorage = (e: StorageEvent) => {
-      if (e.key !== DB_KEY) return;
+      if (e.key !== DB_KEY && e.key !== KEY_STORAGE) return;
+      if (e.key === KEY_STORAGE) this.useStore();
       void this.refresh();
       void this.refreshEmployees();
     };
@@ -94,6 +102,20 @@ export class RaceStore {
   todayCheckIn(employeeId: number): { at: string; points: number } | undefined {
     const row = this.standings().find((s) => s.employee.id === employeeId);
     return row?.todayAt ? { at: row.todayAt, points: row.todayPoints ?? 0 } : undefined;
+  }
+
+  // ---- Sharing ------------------------------------------------------------------------------
+
+  /** Connects this device to the shared scoreboard with a key, or disconnects it with null. */
+  async connect(key: string | null): Promise<void> {
+    writeKey(key);
+    this.useStore();
+    await Promise.all([this.refresh(), this.refreshEmployees(), this.loadArchive()]);
+  }
+
+  private useStore(): void {
+    this.api.store = RaceApi.defaultStore();
+    this.shared.set(this.api.store.shared);
   }
 
   // ---- Racing -------------------------------------------------------------------------------

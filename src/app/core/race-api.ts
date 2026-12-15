@@ -10,11 +10,10 @@ import {
   Standing,
 } from './models';
 import { maxPossiblePoints, pointsAtMinutes } from './scoring';
-import { Database, OFFICE_TIMEZONE, SEED, StoredCheckIn, StoredEmployee } from './seed-data';
+import { Conflict, DataStore, GitHubStore, LocalStore, readKey } from './data-store';
+import { Database, OFFICE_TIMEZONE, StoredCheckIn, StoredEmployee } from './seed-data';
 
-export const DB_KEY = 'check-in-race.db';
-/** Where the data lived before the app was renamed; read once, then moved. */
-const OLD_DB_KEY = 'department-os.db';
+export { DB_KEY } from './data-store';
 
 export interface EmployeeChanges {
   name?: string;
@@ -23,14 +22,21 @@ export interface EmployeeChanges {
 }
 
 /**
- * The department's data, kept as one JSON object in this browser's storage. It does what the
- * old server did: scores check-ins by the office clock, ranks racers, and archives finished
- * months. There are no accounts: anyone can do anything. Calls resolve or reject with `ApiError`.
+ * The race's data: one JSON object, shared through a file on GitHub when this device has the
+ * key, otherwise kept in this browser. It scores check-ins by the office clock, ranks racers,
+ * and archives finished months. There are no accounts: anyone can do anything. Calls resolve or
+ * reject with `ApiError`.
  */
 @Injectable({ providedIn: 'root' })
 export class RaceApi {
   /** Overridable in tests. */
   now: () => Date = () => new Date();
+  store: DataStore = RaceApi.defaultStore();
+
+  static defaultStore(): DataStore {
+    const key = readKey();
+    return key ? new GitHubStore(key) : new LocalStore();
+  }
 
   race(): Promise<RaceSnapshot> {
     return this.run((db) => {
@@ -129,19 +135,25 @@ export class RaceApi {
 
   // ---- Storage ------------------------------------------------------------------------------
 
-  /** Loads the database, runs `fn` on it, and saves it unless `fn` threw. */
-  private run<T>(fn: (db: Database) => T): Promise<T> {
-    try {
-      const db = load();
-      const result = fn(db);
-      save(db);
-      return Promise.resolve(result);
-    } catch (err) {
-      return Promise.reject(
-        err instanceof ApiError
-          ? err
-          : new ApiError(500, 'Something went wrong with the saved data.'),
-      );
+  /**
+   * Loads the data, runs `fn` on it, and saves it if `fn` changed it. If someone else saved in
+   * between, loads their version and runs `fn` again, so no change is lost.
+   */
+  private async run<T>(fn: (db: Database) => T): Promise<T> {
+    for (let attempt = 0; ; attempt++) {
+      try {
+        const { db, version } = await this.store.load();
+        const before = JSON.stringify(db);
+        const result = fn(db);
+        if (JSON.stringify(db) !== before) await this.store.save(db, version);
+        return result;
+      } catch (err) {
+        if (err instanceof Conflict && attempt < 4) continue;
+        if (err instanceof Conflict)
+          throw new ApiError(409, 'Too many people saving at once. Try again.');
+        if (err instanceof ApiError) throw err;
+        throw new ApiError(500, 'Something went wrong with the saved data.');
+      }
     }
   }
 
@@ -167,38 +179,6 @@ export class RaceApi {
 }
 
 // ---- Helpers --------------------------------------------------------------------------------
-
-function load(): Database {
-  try {
-    const raw = localStorage.getItem(DB_KEY) ?? localStorage.getItem(OLD_DB_KEY);
-    if (raw) {
-      // The rules live in code, so a change there applies to saved data too. Older saves
-      // carried PINs, admins and sign-ins; those are gone, so drop them.
-      const db = JSON.parse(raw) as Database & { sessions?: unknown };
-      delete db.sessions;
-      db.employees = db.employees.map(({ id, name, photoUrl, avatar, active }) => ({
-        id,
-        name,
-        photoUrl,
-        avatar,
-        active,
-      }));
-      return { ...db, settings: structuredClone(SEED.settings) };
-    }
-  } catch {
-    /* unreadable: start from the seed */
-  }
-  return structuredClone(SEED);
-}
-
-function save(db: Database): void {
-  try {
-    localStorage.setItem(DB_KEY, JSON.stringify(db));
-    localStorage.removeItem(OLD_DB_KEY);
-  } catch {
-    throw new ApiError(507, 'This browser could not save the data.');
-  }
-}
 
 function validName(db: Database, raw: string, id?: number): string {
   const name = raw.trim();
