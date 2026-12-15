@@ -28,26 +28,44 @@ export interface StoredArchive {
   standings: import('./models').Standing[];
 }
 
-/** Everything the app knows, as one JSON object. */
+/**
+ * The team. To add someone, add a line with the next unused id. To take someone out of the race
+ * but keep them in History, set `active: false`. Never reuse or change an id: check-ins point to it.
+ */
+export const TEAM: { id: number; name: string; photoUrl?: string; active?: boolean }[] = [
+  { id: 1, name: 'Max' },
+  { id: 2, name: 'Sai' },
+  { id: 3, name: 'Ta' },
+  { id: 4, name: 'Top' },
+  { id: 5, name: 'Tiger' },
+];
+
+/** The team with each person's chosen avatar. */
+export function teamWithAvatars(
+  avatars: Record<number, string | null | undefined>,
+): StoredEmployee[] {
+  return TEAM.map((m) => ({
+    id: m.id,
+    name: m.name,
+    photoUrl: m.photoUrl ?? null,
+    avatar: avatars[m.id] ?? null,
+    active: m.active ?? true,
+  }));
+}
+
+/** Everything the app knows, as one JSON object. The team itself comes from `TEAM`. */
 export interface Database {
   version: 1;
-  nextEmployeeId: number;
   employees: StoredEmployee[];
   settings: import('./models').RaceSettings;
   checkIns: StoredCheckIn[];
   archives: StoredArchive[];
 }
 
-/** The starting data: the team of four. */
+/** The starting data: the team, no check-ins yet. */
 export const SEED: Database = {
   version: 1,
-  nextEmployeeId: 5,
-  employees: [
-    { id: 1, name: 'Max', photoUrl: null, active: true },
-    { id: 2, name: 'Sai', photoUrl: null, active: true },
-    { id: 3, name: 'Ta', photoUrl: null, active: true },
-    { id: 4, name: 'Top', photoUrl: null, active: true },
-  ],
+  employees: teamWithAvatars({}),
   settings: { ...DEFAULT_SETTINGS, workingDays: [...DEFAULT_SETTINGS.workingDays] },
   checkIns: [],
   archives: [],

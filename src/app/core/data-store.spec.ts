@@ -18,7 +18,7 @@ describe('the Firebase object', () => {
       JSON.stringify(toRemote(db), (_k, v) => (v === null ? undefined : v)),
     );
     const back = fromRemote(stored);
-    expect(back.employees.map((e) => e.name)).toEqual(['Max', 'Sai', 'Ta', 'Top']);
+    expect(back.employees.map((e) => e.name)).toEqual(['Max', 'Sai', 'Ta', 'Top', 'Tiger']);
     expect(back.employees[0].avatar).toBeNull();
     expect(back.checkIns).toEqual([checkIn(2)]);
   });
@@ -30,7 +30,7 @@ describe('the Firebase object', () => {
     db.employees[0].avatar = 'samurai';
     expect(diff(before, toRemote(db))).toEqual({
       'checkIns/2027-01-04_3': checkIn(3),
-      'employees/e1': { ...db.employees[0] },
+      'avatars/e1': 'samurai',
     });
   });
 });
@@ -60,7 +60,7 @@ describe('FirebaseStore', () => {
     expect(sent).toEqual([]);
     await api.checkIn(3);
     expect(sent[0].method).toBe('PUT');
-    expect(Object.keys(sent[0].body as object)).toContain('employees');
+    expect(Object.keys(sent[0].body as object)).toEqual(['avatars', 'checkIns', 'archives']);
 
     await api.checkIn(2);
     expect(sent[1]).toEqual({

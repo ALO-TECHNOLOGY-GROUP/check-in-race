@@ -1,5 +1,5 @@
 import { ApiError } from './models';
-import { Database, SEED, StoredArchive, StoredCheckIn, StoredEmployee } from './seed-data';
+import { Database, SEED, StoredArchive, StoredCheckIn, teamWithAvatars } from './seed-data';
 
 /** The shared object: everything lives at `/race` in this Firebase Realtime Database. */
 export const FIREBASE_URL =
@@ -23,23 +23,24 @@ export interface DataStore {
 /** Someone else saved first: load again and redo the change. */
 export class Conflict extends Error {}
 
-/** Fills in what older data lacks and drops what the app no longer uses. */
+/**
+ * Rebuilds the database around the team in code: keeps each person's avatar, check-ins and
+ * history from the saved data, and drops what the app no longer uses.
+ */
 export function normalize(raw: unknown): Database {
-  const db = (raw ?? {}) as Database & { sessions?: unknown };
-  delete db.sessions;
-  db.employees = (db.employees ?? []).map(({ id, name, photoUrl, avatar, active }) => ({
-    id,
-    name,
-    photoUrl: photoUrl ?? null,
-    avatar: avatar ?? null,
-    active,
-  }));
-  db.checkIns ??= [];
-  db.archives ??= [];
-  db.nextEmployeeId ??= Math.max(0, ...db.employees.map((e) => e.id)) + 1;
-  db.version = 1;
-  // The rules live in code, so a change there applies to saved data too.
-  return { ...db, settings: structuredClone(SEED.settings) };
+  const saved = (raw ?? {}) as Partial<Database> & { avatars?: Record<string, string> };
+  const avatars: Record<number, string | null | undefined> = {};
+  for (const e of saved.employees ?? []) avatars[e.id] = e.avatar;
+  for (const [key, avatar] of Object.entries(saved.avatars ?? {}))
+    avatars[Number(key.slice(1))] = avatar;
+  return {
+    version: 1,
+    employees: teamWithAvatars(avatars),
+    // The rules live in code, so a change there applies to saved data too.
+    settings: structuredClone(SEED.settings),
+    checkIns: saved.checkIns ?? [],
+    archives: saved.archives ?? [],
+  };
 }
 
 /** This browser only. Used in tests. */
@@ -78,8 +79,8 @@ export class LocalStore implements DataStore {
  * adding check-ins at the same moment write different keys and never overwrite each other.
  */
 export interface Remote {
-  nextEmployeeId: number;
-  employees: Record<string, StoredEmployee>;
+  /** Chosen avatar per person, keyed `e<id>`. The team itself lives in code. */
+  avatars: Record<string, string>;
   checkIns: Record<string, StoredCheckIn>;
   archives: Record<string, StoredArchive>;
 }
@@ -88,8 +89,9 @@ const checkInKey = (c: StoredCheckIn) => `${c.day}_${c.employeeId}`;
 
 export function toRemote(db: Database): Remote {
   return {
-    nextEmployeeId: db.nextEmployeeId,
-    employees: Object.fromEntries(db.employees.map((e) => [`e${e.id}`, e])),
+    avatars: Object.fromEntries(
+      db.employees.filter((e) => e.avatar).map((e) => [`e${e.id}`, e.avatar as string]),
+    ),
     checkIns: Object.fromEntries(db.checkIns.map((c) => [checkInKey(c), c])),
     archives: Object.fromEntries(db.archives.map((a) => [a.month, a])),
   };
@@ -98,9 +100,7 @@ export function toRemote(db: Database): Remote {
 export function fromRemote(remote: Partial<Remote> | null): Database {
   if (!remote) return structuredClone(SEED);
   return normalize({
-    version: 1,
-    nextEmployeeId: remote.nextEmployeeId,
-    employees: Object.values(remote.employees ?? {}).sort((a, b) => a.id - b.id),
+    avatars: remote.avatars ?? {},
     checkIns: Object.values(remote.checkIns ?? {}),
     // Firebase drops empty lists and may hand lists back as maps.
     archives: Object.values(remote.archives ?? {}).map((a) => ({
@@ -114,10 +114,7 @@ export function fromRemote(remote: Partial<Remote> | null): Database {
 export function diff(before: Remote | null, after: Remote): Record<string, unknown> {
   if (!before) return { ...after };
   const updates: Record<string, unknown> = {};
-  if (before.nextEmployeeId !== after.nextEmployeeId) {
-    updates['nextEmployeeId'] = after.nextEmployeeId;
-  }
-  for (const list of ['employees', 'checkIns', 'archives'] as const) {
+  for (const list of ['avatars', 'checkIns', 'archives'] as const) {
     const a = before[list] as Record<string, unknown>;
     const b = after[list] as Record<string, unknown>;
     for (const key of new Set([...Object.keys(a), ...Object.keys(b)])) {

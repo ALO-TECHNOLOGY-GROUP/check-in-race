@@ -30,11 +30,12 @@ archived months) is one JSON object at `/race` in the Firebase Realtime Database
   rule changes with `firebase deploy --only database`.
 - Saves send only what changed (one check-in, one avatar), so two people checking in at once
   both land.
-- The starting data is in `src/app/core/seed-data.ts`: the team of four, **Max, Sai, Ta and Top**.
+- **The team lives in the code:** `TEAM` in `src/app/core/seed-data.ts` (Max, Sai, Ta, Top, Tiger).
+  To add someone, add a line with the next unused id and push; everyone sees them after the deploy.
+  To take someone out of the race but keep them in History, set `active: false`. Never reuse an id.
 - `src/app/core/race-api.ts` scores check-ins by the office clock (`Asia/Vientiane`, set in
   `seed-data.ts`), ranks racers, and archives each finished month.
-- No logins, no PINs, no admins: anyone can do anything. Tap your name, then **Check in**. Anyone
-  can add, rename or remove people on the **Team** page.
+- No logins, no PINs, no admins. Tap your name, then **Check in**.
 - Anyone can pick an avatar for anyone on the **Team** page (tap the avatar): 136 medieval-fantasy
   and eastern martial-arts icons from [game-icons.net](https://game-icons.net) (CC BY 3.0, credits
   in `public/avatars/CREDITS.txt`). The list is `src/app/shared/avatar-catalog.ts`.

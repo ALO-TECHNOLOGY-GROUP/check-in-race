@@ -1,7 +1,7 @@
 import { DestroyRef, Injectable, computed, inject, signal } from '@angular/core';
 import { ClockService } from './clock.service';
 import { ArchivedRace, CheckInReceipt, Employee, RaceSettings, RaceSnapshot } from './models';
-import { EmployeeChanges, RaceApi } from './race-api';
+import { RaceApi } from './race-api';
 import { DEFAULT_SETTINGS, monthKey } from './scoring';
 
 /** How often to look for other people's check-ins. */
@@ -114,18 +114,6 @@ export class RaceStore {
 
   async setAvatar(employeeId: number, avatar: string | null): Promise<void> {
     await this.api.setAvatar(employeeId, avatar);
-    await Promise.all([this.refreshEmployees(), this.refresh()]);
-  }
-
-  // ---- Team -------------------------------------------------------------------------------
-
-  async addEmployee(e: { name: string; photoUrl?: string }): Promise<void> {
-    await this.api.addEmployee(e);
-    await Promise.all([this.refreshEmployees(), this.refresh()]);
-  }
-
-  async updateEmployee(id: number, changes: EmployeeChanges): Promise<void> {
-    await this.api.updateEmployee(id, changes);
     await Promise.all([this.refreshEmployees(), this.refresh()]);
   }
 }

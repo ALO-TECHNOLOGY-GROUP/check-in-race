@@ -15,12 +15,6 @@ import { Database, OFFICE_TIMEZONE, StoredCheckIn, StoredEmployee } from './seed
 
 export { DB_KEY } from './data-store';
 
-export interface EmployeeChanges {
-  name?: string;
-  photoUrl?: string | null;
-  active?: boolean;
-}
-
 /**
  * The race's data: one JSON object, shared by every device through Firebase. It scores check-ins by the office clock, ranks racers,
  * and archives finished months. There are no accounts: anyone can do anything. Calls resolve or
@@ -104,30 +98,6 @@ export class RaceApi {
     });
   }
 
-  addEmployee(e: { name: string; photoUrl?: string }): Promise<Employee> {
-    return this.run((db) => {
-      const created: StoredEmployee = {
-        id: db.nextEmployeeId++,
-        name: validName(db, e.name),
-        photoUrl: e.photoUrl?.trim() || null,
-        active: true,
-      };
-      db.employees.push(created);
-      return toEmployee(created);
-    });
-  }
-
-  updateEmployee(id: number, changes: EmployeeChanges): Promise<Employee> {
-    return this.run((db) => {
-      const e = db.employees.find((x) => x.id === id);
-      if (!e) throw new ApiError(404, 'That employee no longer exists.');
-      if (changes.name !== undefined) e.name = validName(db, changes.name, id);
-      if (changes.photoUrl !== undefined) e.photoUrl = changes.photoUrl?.trim() || null;
-      if (changes.active !== undefined) e.active = changes.active;
-      return toEmployee(e);
-    });
-  }
-
   // ---- Storage ------------------------------------------------------------------------------
 
   /**
@@ -174,19 +144,6 @@ export class RaceApi {
 }
 
 // ---- Helpers --------------------------------------------------------------------------------
-
-function validName(db: Database, raw: string, id?: number): string {
-  const name = raw.trim();
-  if (!name) throw new ApiError(422, 'Enter a name.', { name: ['Enter a name.'] });
-  if (
-    db.employees.some((e) => e.id !== id && e.active && e.name.toLowerCase() === name.toLowerCase())
-  ) {
-    throw new ApiError(422, 'Someone already has that name.', {
-      name: ['Someone already has that name.'],
-    });
-  }
-  return name;
-}
 
 const toEmployee = (e: StoredEmployee): Employee => ({
   id: e.id,

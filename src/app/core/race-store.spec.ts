@@ -23,8 +23,8 @@ describe('RaceStore (local JSON data)', () => {
     await settle();
   });
 
-  it('starts with the team of four at zero', () => {
-    expect(store.employees().map((e) => e.name)).toEqual(['Max', 'Sai', 'Ta', 'Top']);
+  it('starts with the whole team at zero', () => {
+    expect(store.employees().map((e) => e.name)).toEqual(['Max', 'Sai', 'Ta', 'Tiger', 'Top']);
     expect(store.month()).toBe('2027-01');
     expect(store.maxPossible()).toBe(2100);
     expect(store.standings().every((s) => s.points === 0 && s.rank === 1)).toBe(true);
@@ -70,25 +70,24 @@ describe('RaceStore (local JSON data)', () => {
     expect(store.employees().find((e) => e.id === 3)?.avatar).toBeUndefined();
   });
 
-  it('lets anyone add, rename and remove racers', async () => {
-    await store.addEmployee({ name: 'Nok' });
-    expect(store.racers().map((e) => e.name)).toContain('Nok');
-    await expect(store.addEmployee({ name: 'nok' })).rejects.toThrow(
-      'Someone already has that name.',
+  it('takes the team from the code and keeps saved avatars', async () => {
+    localStorage.setItem(
+      DB_KEY,
+      JSON.stringify({ employees: [{ id: 2, name: 'Old name', avatar: 'ninja', active: true }] }),
     );
-    await store.updateEmployee(5, { name: 'Noi' });
-    await store.updateEmployee(5, { active: false });
-    expect(store.racers().map((e) => e.name)).not.toContain('Noi');
+    await store.refreshEmployees();
+    expect(store.employees().map((e) => e.name)).toEqual(['Max', 'Sai', 'Ta', 'Tiger', 'Top']);
+    expect(store.employees().find((e) => e.id === 2)?.avatar).toBe('ninja');
   });
 
   it('moves data saved under the old app name', async () => {
     const old = structuredClone(SEED) as any;
-    old.employees[0] = { ...old.employees[0], name: 'Maxi', pin: '1234', isAdmin: true };
+    old.employees[0] = { ...old.employees[0], avatar: 'knight', pin: '1234', isAdmin: true };
     old.sessions = { abc: 1 };
     localStorage.removeItem(DB_KEY);
     localStorage.setItem('department-os.db', JSON.stringify(old));
     await store.refreshEmployees();
-    expect(store.employees()[0]).toEqual({ id: 1, name: 'Maxi', active: true });
+    expect(store.employees()[0]).toEqual({ id: 1, name: 'Max', avatar: 'knight', active: true });
     expect(JSON.parse(localStorage.getItem(DB_KEY)!).sessions).toBeUndefined();
     expect(localStorage.getItem('department-os.db')).toBeNull();
   });
