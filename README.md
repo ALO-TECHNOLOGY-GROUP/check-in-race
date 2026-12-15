@@ -19,16 +19,23 @@ The earlier you check in, the more points you earn, and your avatar moves along 
 - The finish line is the end of the month. A racer who is on time every race day reaches it.
 - When a month ends, its final ranking is archived under **History**. The new race then starts at zero automatically.
 
-## How it works: no backend
+## How it works: one shared JSON file
 
-Everything runs in the browser. All data (team, rules, check-ins, archived months) is one JSON
-object, saved in the browser's `localStorage` under `check-in-race.db`.
+Everything runs in the browser; there is no server. All data (team, rules, check-ins, archived
+months) is one JSON object in `data.json` in the private repo
+`ALO-TECHNOLOGY-GROUP/check-in-race-data`. Every device reads that file and saves it back through
+GitHub (`src/app/core/data-store.ts`), so everyone sees the same scoreboard. Each save is a commit.
 
+- **Connecting a device:** the app needs a GitHub key that can edit only that data repo. Share the
+  join link `https://alo-technology-group.github.io/check-in-race/#key=<key>` in the team chat;
+  opening it once connects that device. Never commit the key: GitHub cancels keys it finds in
+  public code. A device without the key shows a banner and keeps its own copy in `localStorage`.
+- **Making the key:** GitHub → Settings → Developer settings → Fine-grained tokens → Generate.
+  Repository access: only `check-in-race-data`. Permissions: Contents → Read and write.
 - The starting data is in `src/app/core/seed-data.ts`: the team of four, **Max, Sai, Ta and Top**.
-- `src/app/core/race-api.ts` does the work a server used to: it scores check-ins by the office clock
-  (`Asia/Vientiane`, set in `seed-data.ts`), ranks racers, and archives each finished month.
-- Data lives **only in the browser it was entered in**. Use one shared device for check-ins (for
-  example a tablet at the door). Clearing the browser's site data wipes it.
+- `src/app/core/race-api.ts` scores check-ins by the office clock (`Asia/Vientiane`, set in
+  `seed-data.ts`), ranks racers, and archives each finished month. Other devices see a check-in
+  within about 20 seconds.
 - No logins, no PINs, no admins: anyone can do anything. Tap your name, then **Check in**. Anyone
   can add, rename or remove people on the **Team** page.
 - Anyone can pick an avatar for anyone on the **Team** page (tap the avatar): 136 medieval-fantasy
