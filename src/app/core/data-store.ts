@@ -40,11 +40,13 @@ export function writeKey(key: string | null): void {
 }
 
 /** Takes a key from a join link (`…/#key=…`), remembers it, and removes it from the address bar. */
-export function takeKeyFromUrl(): void {
+export function takeKeyFromUrl(): string | null {
   const match = /(?:^#|&)key=([^&]+)/.exec(location.hash);
-  if (!match) return;
-  writeKey(decodeURIComponent(match[1]));
+  if (!match) return null;
+  const key = decodeURIComponent(match[1]);
+  writeKey(key);
   history.replaceState(null, '', location.pathname + location.search);
+  return key;
 }
 
 /** Fills in what older data lacks and drops what the app no longer uses. */
